@@ -5,9 +5,9 @@ import json
 import math
 import os
 import random
+import time
 import tkinter as tk
 from datetime import datetime
-import time
 from tkinter import filedialog, messagebox
 
 try:
@@ -29,6 +29,7 @@ PRIZES = ["Ambo", "Terna", "Quaterna", "Cinquina", "Tombola"]
 BG, CELL, RED, GOLD, WHITE, DIM = "#0d3b2e", "#17604a", "#c8102e", "#ffd24a", "#ffffff", "#7fb59f"
 LIGHTS = [RED, GOLD, WHITE, "#3fa6e0"]
 FRAME = 33  # ms per fotogramma
+NEVE = 80
 FONT = "Comic Sans MS"
 
 def load_cfg():
@@ -48,11 +49,11 @@ class Tombola:
             [
                 random.random(),
                 random.random(),
-                random.uniform(1.5, 3.5),
-                random.uniform(0.002, 0.006),
+                random.uniform(1, 2.2) if i < 60 else random.uniform(2.5, 4.2),
+                random.uniform(.0015, .003) if i < 60 else random.uniform(.004, .007),
                 random.uniform(0, 6.28),
             ]
-            for _ in range(45)
+            for i in range(NEVE)
         ]
         os.makedirs("runs", exist_ok=True)
         self.path = self.new_path()
@@ -110,7 +111,7 @@ class Tombola:
 
     # --- persistenza ---
     def new_path(self):
-        return os.path.join("runs", datetime.now().strftime("tombola_%Y-%m-%d_%H-%M-%self.json"))
+        return os.path.join("runs", datetime.now().strftime("tombola_%Y-%m-%d_%H-%M-%s.json"))
 
     def save(self):
         tmp = self.path + ".tmp"
@@ -309,17 +310,47 @@ class Tombola:
         y0 = gh
         if self.cfg["show_prize"]:
             bar, w = H * .11, W
+
+            x1, y1 = w * .05, y0 + 6
+            x2, y2 = w * .95, y0 + bar - 6
+
+            # bordo esterno dorato
             self.pill(
-                w * .05, y0 + 6,
-                w * .95, y0 + bar - 6,
-                fill=GOLD, outline=WHITE, width=3
+                x1, y1, x2, y2,
+                fill="#b68b35",
+                outline="#fff0bd",
+                width=2
             )
+
+            # interno rosso
+            self.pill(
+                x1 + 4, y1 + 4, x2 - 4, y2 - 4,
+                fill="#8f1725",
+                outline="#d9aa48",
+                width=2
+            )
+
+            # decorazioni laterali
+            for x in (x1 + bar * .45, x2 - bar * .45):
+                cy_banner = (y1 + y2) / 2
+                d = bar * .075
+                cv.create_polygon(
+                    x, cy_banner - d,
+                    x + d, cy_banner,
+                    x, cy_banner + d,
+                    x - d, cy_banner,
+                    fill=GOLD,
+                    outline=""
+                )
+
+            # premio
             cv.create_text(
-                W / 2, y0 + bar / 2,
-                text=PRIZES[self.prize],
-                fill=BG,
-                font=(FONT, -int(min(bar * .4, w / 6.5)), "bold")
+                W / 2, y0 + bar * .5,
+                text=PRIZES[self.prize].upper(),
+                fill=WHITE,
+                font=(FONT, -int(min(bar * .37, w / 6.5)), "bold")
             )
+
             y0 += bar
 
         bh, cx, cy = H - y0, W / 2, y0 + (H - y0) / 2
@@ -328,14 +359,37 @@ class Tombola:
         bh, cx, cy = H - y0, W / 2, y0 + (H - y0) / 2
         m = min(W, bh)
 
-        if self.busy:  # numero subito visibile in una grande pallina (zoom rapido), con luci che girano
+        if self.busy:
             R = m * .3 * (1 - (1 - min(1, self.t / 500)) ** 3)
-            self.bauble(cx, cy + R * .1, R, RED, width=max(3, int(R * .06)))
-            cv.create_text(cx, cy + R * .1, text=self.num, fill=WHITE, font=(FONT, -max(8, int(R)), "bold"))
+
+            # pulsazione delicata
+            R *= 1 + .012 * math.sin(self.frame * .10)
+
+            self.bauble(
+                cx, cy + R * .1, R, RED,
+                width=max(3, int(R * .06))
+            )
+
+            cv.create_text(
+                cx, cy + R * .1,
+                text=self.num,
+                fill=WHITE,
+                font=(FONT, -max(8, int(R)), "bold")
+            )
+
+            # luci rotanti
             for k in range(12):
                 b = self.t * .003 + k * math.pi / 6
-                x, y, r = cx + R * 1.45 * math.cos(b), cy + R * 1.45 * math.sin(b), R * .09
-                cv.create_oval(x - r, y - r, x + r, y + r, fill=LIGHTS[k % 4], outline="")
+                x = cx + R * 1.45 * math.cos(b)
+                y = cy + R * 1.45 * math.sin(b)
+                r = R * .09
+
+                color = LIGHTS[(k + self.frame // 6) % len(LIGHTS)]
+
+                cv.create_oval(
+                    x - r, y - r, x + r, y + r,
+                    fill=color, outline=""
+                )
         else:  # tabella
             cw, ch, last = W / 10, bh / math.ceil(self.cfg["numbers"]/10), self.drawn[-1] if self.drawn else None
             for n in range(1, (self.cfg["numbers"]+1)):
