@@ -20,8 +20,8 @@ python3 tombola.py
 | `mode` | `"manual"` (clicchi i numeri) o `"auto"` (estrae il programma) | `"manual"` |
 | `numbers` | quantità di numeri sullo schermo | `100` |
 | `show_prize` | mostra in proiezione per cosa si gioca | `True` |
-| `animation_ms` | quanto resta in grande il numero estratto (ms) | `5000` |
-| `snow` | neve sul proiettore (`true`/`false`) | `False` |
+| `animation_ms` | quanto resta in grande il numero estratto (ms) | `4000` |
+| `snow` | neve sul proiettore (`true`/`false`) | `True` |
 | `projector_geometry` | `LxA+X+Y` della finestra di proiezione; X = larghezza del monitor principale | `1280x720+0+0` |
 | `projector_fullscreen` | avvia la proiezione già a schermo intero | `False` |
 
