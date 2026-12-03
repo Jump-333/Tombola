@@ -7,6 +7,7 @@ import os
 import random
 import tkinter as tk
 from datetime import datetime
+import time
 from tkinter import filedialog, messagebox
 
 try:
@@ -19,8 +20,8 @@ DEFAULT = {
     "mode": "manual",  # "manual": clicchi i numeri sul PC | "auto": estrae il programma (tasto Estrai / barra spaziatrice)
     "numbers": 100,
     "show_prize": True,  # mostra sul proiettore per cosa si gioca
-    "animation_ms": 5000,  # per quanto tempo il numero estratto resta in grande prima della tabella
-    "snow": False,  # neve che cade sul proiettore
+    "animation_ms": 4000,  # per quanto tempo il numero estratto resta in grande prima della tabella
+    "snow": True,  # neve che cade sul proiettore
     "projector_geometry": "1280x720+0+0",  # LxA+X+Y: X = larghezza del monitor principale
     "projector_fullscreen": False,  # F11 sulla finestra di proiezione per alternare
 }
@@ -43,8 +44,16 @@ class Tombola:
         self.root, self.cfg = root, load_cfg()
         self.drawn, self.prize, self.busy, self.t, self.num, self.bg, self.frame = [], 0, False, 0, 0, False, 0
         self.bg_key = self.bg_tk = None
-        self.flakes = [[random.random(), random.random(), random.uniform(1.5, 4), random.uniform(.002, .006),
-                     random.uniform(0, 6.28)] for _ in range(70)]
+        self.flakes = [
+            [
+                random.random(),
+                random.random(),
+                random.uniform(1.5, 3.5),
+                random.uniform(0.002, 0.006),
+                random.uniform(0, 6.28),
+            ]
+            for _ in range(45)
+        ]
         os.makedirs("runs", exist_ok=True)
         self.path = self.new_path()
 
@@ -142,8 +151,32 @@ class Tombola:
     def extract(self, n=None):
         if self.busy or len(self.drawn) >= self.cfg["numbers"]:
             return
-        self.add(n or random.choice([x for x in range(1, (self.cfg["numbers"]+1)) if x not in self.drawn]))
-        self.num, self.busy, self.t, self.bg = self.drawn[-1], True, 0, False
+
+        if n is None:
+            available = [
+                x for x in range(1, self.cfg["numbers"] + 1)
+                if x not in self.drawn
+            ]
+            if not available:
+                return
+            n = random.choice(available)
+
+        if n in self.drawn or not 1 <= n <= self.cfg["numbers"]:
+            return
+
+        self.add(n)
+
+        self.num = n
+        self.t = 0
+        self.bg = False
+
+        duration = max(0, int(self.cfg["animation_ms"]))
+
+        self.busy = duration > 0
+
+        if self.busy:
+            self.animation_start = time.monotonic()
+            self.root.after(duration, self.finish_animation)
 
     def undo(self):
         if not self.busy and self.drawn:
@@ -173,21 +206,42 @@ class Tombola:
                                                   "nella cartella da cui lanci il programma.")
         self.bg, self.bg_key = not self.bg, None
 
+    def finish_animation(self):
+        if not self.busy:
+            return
+
+        self.t = self.cfg["animation_ms"]
+        self.busy = False
+        self.draw()
+
     # --- grafica ---
     def refresh(self):
         last = self.drawn[-1] if self.drawn else None
         for n, l in self.cells.items():
             l.config(bg=GOLD if n == last else RED if n in self.drawn else "#e8e8e8",
                      fg="black" if n == last else "white" if n in self.drawn else "black")
-        self.info.config(text=f"Estratti: {len(self.drawn)}/{self.cfg["numbers"]}  Ultimo: {last or '-'}")
+        self.info.config(
+            text=f"Estratti: {len(self.drawn)}/{self.cfg['numbers']}  Ultimo: {last or '-'}"
+        )
 
     def loop(self):
         self.frame += 1
-        for f in self.flakes:
-            f[1] = (f[1] + f[3]) % 1
+
+        # Aggiornamento neve soltanto se attiva
+        if self.cfg["snow"]:
+            for f in self.flakes:
+                f[1] += f[3]
+
+                if f[1] > 1:
+                    f[1] = 0
+                    f[0] = random.random()
+
         if self.busy:
-            self.t += FRAME
-            self.busy = self.t < self.cfg["animation_ms"]
+            self.t = min(
+                self.cfg["animation_ms"],
+                (time.monotonic() - self.animation_start) * 1000
+            )
+
         self.draw()
         self.root.after(FRAME, self.loop)
 
@@ -218,11 +272,38 @@ class Tombola:
 
         # ghirlanda
         gh = H * .05
-        pts = [(i * W / 24, gh * (.15 + 2.8 * (i % 6 / 6) * (1 - i % 6 / 6))) for i in range(25)]
+        pts = [
+            (
+                i * W / 24,
+                gh * (.15 + 2.8 * (i % 6 / 6) * (1 - i % 6 / 6))
+            )
+            for i in range(25)
+        ]
+
         cv.create_line(pts, fill="#3fa66f", width=3, smooth=True)
+
         for i, (x, y) in enumerate(pts):
             r = gh * .17
-            cv.create_oval(x - r, y + gh * .1, x + r, y + gh * .1 + 2 * r, fill=LIGHTS[i % 4], outline="")
+
+            # Alternanza dei colori
+            base = LIGHTS[(i + self.frame // 8) % len(LIGHTS)]
+
+            # Luminosità indipendente per ogni lampadina
+            brightness = .72 + .28 * (
+                .5 + .5 * math.sin(self.frame * .12 + i * .8)
+            )
+
+            color = "#" + "".join(
+                f"{int(int(base[j:j+2], 16) * brightness):02x}"
+                for j in (1, 3, 5)
+            )
+
+            cv.create_oval(
+                x - r, y + gh * .1,
+                x + r, y + gh * .1 + 2 * r,
+                fill=color,
+                outline=""
+            )
 
         # premio in palio
         y0 = gh
