@@ -164,7 +164,7 @@ class Tombola:
     # --- persistenza ---
     def new_path(self):
         return os.path.join(
-            "runs", datetime.now().strftime("tombola_%Y-%m-%d_%H-%M-%s.json")
+            "runs", datetime.now().strftime("tombola_%Y-%m-%d_%H-%M-%S.json")
         )
 
     def save(self):
